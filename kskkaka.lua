@@ -1,8 +1,3 @@
---[[
-    ZhonyaLib — Standalone UI Library (Mobile Enhanced & Safe-Area Fixed)
-]]
-
--- Services with cloneref support
 local function getService(name)
     local ok, service = pcall(function()
         return cloneref and cloneref(game:GetService(name)) or game:GetService(name)
@@ -159,7 +154,6 @@ local sg = ni("ScreenGui", {
 }, gpar)
 if syn and syn.protect_gui then pcall(function() syn.protect_gui(sg) end) end
 
--- FIX: Force the ScreenGui to respect mobile notches and system bars
 pcall(function() sg.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets end)
 
 -- Notification holder
@@ -237,7 +231,6 @@ function ZhonyaLib:Notify(opts)
     end)
 end
 
--- FIX: Viewport size helper now grabs the SAFE area instead of the full screen
 local function getViewportSize()
     local vs = sg.AbsoluteSize
     if vs.X > 0 and vs.Y > 0 then
@@ -259,7 +252,6 @@ function ZhonyaLib:CreateWindow(opts)
 
     local isMobile = TOUCH
     
-    -- FIX: Adjusted multipliers to ensure the UI doesn't stretch past the screen edges
     local function getHubSize()
         local vs = getViewportSize()
         local w, h
@@ -315,7 +307,6 @@ function ZhonyaLib:CreateWindow(opts)
     local dTgt    = Vector2.zero
     local hTw     = nil
 
-    -- FIX: Clamp ensures the window stays completely inside the safe bounds
     local function clampPos(x, y)
         local vs = getViewportSize()
         x = math.clamp(x, 0, math.max(0, vs.X - hub.AbsoluteSize.X))
@@ -749,7 +740,6 @@ function ZhonyaLib:CreateWindow(opts)
         HUB_W, HUB_H = getHubSize()
         hub.Size = UDim2.fromOffset(HUB_W, HUB_H)
         
-        -- FIX: Centering now uses the Safe Area math
         local tx = math.floor(vs.X / 2 - HUB_W / 2)
         local ty = math.floor(vs.Y / 2 - HUB_H / 2)
         
@@ -1219,6 +1209,7 @@ function ZhonyaLib:CreateWindow(opts)
             local opts  = s.Options or {}
             local cur   = s.CurrentOption or opts[1] or "None"
             local isOp  = false
+            local optionButtons = {} -- ADDED: To clear and refresh
 
             local wrap = ni("Frame", {
                 Size             = UDim2.new(1, 0, 0, 32),
@@ -1266,8 +1257,6 @@ function ZhonyaLib:CreateWindow(opts)
 
             local maxListHeight = 130
             local itemHeight = 26
-            local listH = #opts * itemHeight
-            local visibleH = math.min(listH, maxListHeight)
 
             local lstF = ni("ScrollingFrame", {
                 Size             = UDim2.new(1, 0, 0, 0),
@@ -1278,38 +1267,71 @@ function ZhonyaLib:CreateWindow(opts)
                 ScrollingDirection = Enum.ScrollingDirection.Y,
                 ScrollBarThickness = 2, 
                 ScrollBarImageColor3 = c.bdr,
-                CanvasSize       = UDim2.new(0, 0, 0, listH),
+                CanvasSize       = UDim2.new(0, 0, 0, 0),
                 ScrollingEnabled = true,
                 Visible          = false,
             }, wrap)
             vls(0, lstF)
 
-            for _, opt in ipairs(opts) do
-                local ob = ni("TextButton", {
-                    Size             = UDim2.new(1, 0, 0, itemHeight),
-                    BackgroundColor3 = c.cardHv,
-                    Text             = opt,
-                    TextColor3       = c.t1,
-                    TextSize         = 10,
-                    Font             = fn.reg,
-                    AutoButtonColor  = false,
-                    BorderSizePixel  = 0,
-                    ZIndex           = 3,
-                }, lstF)
-                hoverConn(ob.MouseEnter, function()  tw(ob, { TextColor3 = c.t0, BackgroundColor3 = c.card }, 0.1) end)
-                hoverConn(ob.MouseLeave, function()  tw(ob, { TextColor3 = c.t1, BackgroundColor3 = c.cardHv }, 0.1) end)
-                ob.MouseButton1Click:Connect(function()
-                    cur = opt; sLbl.Text = opt; isOp = false
-                    arr.Text = "+"
-                    tw(wStk, { Color = c.bdr }, 0.15)
-                    tw(wrap, { Size = UDim2.new(1, 0, 0, 32) }, 0.18)
-                    tw(lstF, { Size = UDim2.new(1, 0, 0, 0) }, 0.18)
-                    task.delay(0.18, function() 
-                        if not isOp then lstF.Visible = false end 
+            -- ADDED: Function to build and rebuild options dynamically
+            local function renderOptions(newOpts)
+                opts = newOpts or opts
+
+                for _, b in ipairs(optionButtons) do
+                    b:Destroy()
+                end
+                table.clear(optionButtons)
+
+                local listH = #opts * itemHeight
+                lstF.CanvasSize = UDim2.new(0, 0, 0, listH)
+                local visibleH = math.min(listH, maxListHeight)
+
+                for _, opt in ipairs(opts) do
+                    local ob = ni("TextButton", {
+                        Size             = UDim2.new(1, 0, 0, itemHeight),
+                        BackgroundColor3 = c.cardHv,
+                        Text             = opt,
+                        TextColor3       = c.t1,
+                        TextSize         = 10,
+                        Font             = fn.reg,
+                        AutoButtonColor  = false,
+                        BorderSizePixel  = 0,
+                        ZIndex           = 3,
+                    }, lstF)
+                    hoverConn(ob.MouseEnter, function()  tw(ob, { TextColor3 = c.t0, BackgroundColor3 = c.card }, 0.1) end)
+                    hoverConn(ob.MouseLeave, function()  tw(ob, { TextColor3 = c.t1, BackgroundColor3 = c.cardHv }, 0.1) end)
+                    ob.MouseButton1Click:Connect(function()
+                        cur = opt; sLbl.Text = opt; isOp = false
+                        arr.Text = "+"
+                        tw(wStk, { Color = c.bdr }, 0.15)
+                        tw(wrap, { Size = UDim2.new(1, 0, 0, 32) }, 0.18)
+                        tw(lstF, { Size = UDim2.new(1, 0, 0, 0) }, 0.18)
+                        task.delay(0.18, function() 
+                            if not isOp then lstF.Visible = false end 
+                        end)
+                        if s.Callback then task.spawn(function() s.Callback(opt) end) end
                     end)
-                    if s.Callback then task.spawn(function() s.Callback(opt) end) end
-                end)
+                    table.insert(optionButtons, ob)
+                end
+
+                -- Fallback if current selection was removed
+                local found = false
+                for _, o in ipairs(opts) do
+                    if o == cur then found = true; break end
+                end
+                if not found and #opts > 0 then
+                    cur = opts[1]
+                    sLbl.Text = cur
+                    if s.Callback then task.spawn(function() s.Callback(cur) end) end
+                end
+
+                if isOp then
+                    tw(wrap, { Size = UDim2.new(1, 0, 0, 32 + visibleH) }, 0.2)
+                    tw(lstF, { Size = UDim2.new(1, 0, 0, visibleH) }, 0.2)
+                end
             end
+
+            renderOptions(opts)
 
             local iz = ni("TextButton", {
                 Size             = UDim2.new(1, 0, 0, 32),
@@ -1321,6 +1343,8 @@ function ZhonyaLib:CreateWindow(opts)
             
             iz.MouseButton1Click:Connect(function()
                 isOp = not isOp
+                local listH = #opts * itemHeight
+                local visibleH = math.min(listH, maxListHeight)
                 local targetH = 32 + (isOp and visibleH or 0)
 
                 if isOp then
@@ -1344,6 +1368,7 @@ function ZhonyaLib:CreateWindow(opts)
             local o = {}
             function o:Set(v) cur = v; sLbl.Text = v end
             function o:Get() return cur end
+            function o:Refresh(newOpts) renderOptions(newOpts) end -- ADDED: Exposed refresh
             return o
         end
 
