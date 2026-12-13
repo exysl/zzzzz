@@ -177,6 +177,12 @@ local nc = 0
 
 function ZhonyaLib:Notify(opts)
     nc = nc + 1
+    local stack = {}
+    for _, ch in ipairs(nHolder:GetChildren()) do
+        if ch:IsA("Frame") then stack[#stack + 1] = ch end
+    end
+    table.sort(stack, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
+    for i = 1, #stack - 4 do stack[i]:Destroy() end
     local msg    = opts.Content or opts.Title or "notification"
     local dur    = opts.Duration or 3
     local isWarn = opts.Warn or false
@@ -221,6 +227,7 @@ function ZhonyaLib:Notify(opts)
         TextSize           = TOUCH and 13 or 11,
         Font               = isWarn and fn.sb or fn.reg,
         TextXAlignment     = Enum.TextXAlignment.Center,
+        TextTruncate       = Enum.TextTruncate.AtEnd,
         ZIndex             = 99,
     }, nf)
 
@@ -1015,7 +1022,7 @@ function ZhonyaLib:CreateWindow(opts)
 
             local o = {}
             function o:Set(v)
-                st = v
+                st = v == true
                 tw(trk, { BackgroundColor3 = st and c.acc or c.bdr }, 0.15)
                 tw(knb, { Position = UDim2.new(0, st and knobPosOn or 2, 0.5, 0) }, 0.15)
             end
@@ -1026,6 +1033,7 @@ function ZhonyaLib:CreateWindow(opts)
         function Tab:CreateSlider(s)
             local mn  = s.Min or 0
             local mx  = s.Max or 100
+            if mx <= mn then mx = mn + 1 end
             local inc = s.Increment or 1
             local cur = math.clamp(s.Default or mn, mn, mx)
             local suf = s.Suffix or ""
@@ -1099,6 +1107,7 @@ function ZhonyaLib:CreateWindow(opts)
             local ds  = false
             local dsObj = nil
             local lastVal = cur
+            local endConn = nil
 
             local function applyPos(screenX)
                 local ax  = trk.AbsolutePosition.X
@@ -1120,6 +1129,7 @@ function ZhonyaLib:CreateWindow(opts)
             local function releaseSlider()
                 if not ds then return end
                 ds, dsObj = false, nil
+                if endConn then endConn:Disconnect(); endConn = nil end
                 scr.ScrollingEnabled = true
                 tw(thumb, { Size = UDim2.fromOffset(thumbSize, thumbSize) }, 0.1)
             end
@@ -1130,7 +1140,7 @@ function ZhonyaLib:CreateWindow(opts)
                 scr.ScrollingEnabled = false
                 tw(thumb, { Size = UDim2.fromOffset(thumbSize + 4, thumbSize + 4) }, 0.1)
                 applyPos(i.Position.X)
-                i.Changed:Connect(function()
+                endConn = i.Changed:Connect(function()
                     if i.UserInputState == Enum.UserInputState.End then releaseSlider() end
                 end)
             end)
@@ -1146,7 +1156,8 @@ function ZhonyaLib:CreateWindow(opts)
 
             local o = {}
             function o:Set(v)
-                cur = math.clamp(v, mn, mx)
+                cur = math.clamp(tonumber(v) or cur, mn, mx)
+                lastVal = cur
                 local rel = (cur - mn) / (mx - mn)
                 fl.Size        = UDim2.new(rel, 0, 1, 0)
                 thumb.Position = UDim2.new(rel, 0, 0.5, 0)
@@ -1239,6 +1250,7 @@ function ZhonyaLib:CreateWindow(opts)
                 TextSize           = 10,
                 Font               = fn.sb,
                 TextXAlignment     = Enum.TextXAlignment.Right,
+                TextTruncate       = Enum.TextTruncate.AtEnd,
             }, wrap)
 
             local arr = ni("TextLabel", {
@@ -1366,7 +1378,7 @@ function ZhonyaLib:CreateWindow(opts)
             end)
 
             local o = {}
-            function o:Set(v) cur = v; sLbl.Text = v end
+            function o:Set(v) cur = v; sLbl.Text = tostring(v) end
             function o:Get() return cur end
             function o:Refresh(newOpts) renderOptions(newOpts) end -- ADDED: Exposed refresh
             return o
@@ -1435,7 +1447,11 @@ function ZhonyaLib:CreateWindow(opts)
             bind(uis.InputBegan, function(inp, gp2)
                 if not lstn then return end
                 if gp2 then return end
-                if inp.KeyCode ~= Enum.KeyCode.Unknown then
+                if inp.KeyCode == Enum.KeyCode.Escape then
+                    lstn = false
+                    bLbl.Text = cur
+                    tw(bdg, { BackgroundColor3 = c.blk }, 0.1)
+                elseif inp.KeyCode ~= Enum.KeyCode.Unknown then
                     lstn = false
                     cur  = inp.KeyCode.Name
                     bLbl.Text = cur
